@@ -4,6 +4,13 @@ void main() {
   runApp(const NotesApp());
 }
 
+class Note {
+  String text;
+  bool important;
+
+  Note(this.text, {this.important = false});
+}
+
 class NotesApp extends StatelessWidget {
   const NotesApp({super.key});
 
@@ -31,8 +38,8 @@ class NotesPage extends StatefulWidget {
 class _NotesPageState extends State<NotesPage> {
   final TextEditingController _controller = TextEditingController();
 
-  final List<String> _notes = <String>[];
-  int? _editingIndex;
+  final List<Note> _notes = <Note>[];
+  Note? _editingNote;
 
   @override
   void dispose() {
@@ -47,46 +54,111 @@ class _NotesPageState extends State<NotesPage> {
     }
 
     setState(() {
-      if (_editingIndex == null) {
-        _notes.add(text);
+      if (_editingNote == null) {
+        _notes.add(Note(text));
       } else {
-        _notes[_editingIndex!] = text;
-        _editingIndex = null;
+        _editingNote!.text = text;
+        _editingNote = null;
       }
       _controller.clear();
     });
   }
 
-  void _startEdit(int index) {
+  void _startEdit(Note note) {
     setState(() {
-      _editingIndex = index;
-      _controller.text = _notes[index];
+      _editingNote = note;
+      _controller.text = note.text;
     });
   }
 
   void _cancelEdit() {
     setState(() {
-      _editingIndex = null;
+      _editingNote = null;
       _controller.clear();
     });
   }
 
-  void _deleteNote(int index) {
+  void _deleteNote(Note note) {
     setState(() {
-      _notes.removeAt(index);
-      if (_editingIndex == null) {
-      } else if (_editingIndex == index) {
-        _editingIndex = null;
-        _controller.clear();
-      } else if (_editingIndex! > index) {
-        _editingIndex = _editingIndex! - 1;
+      _notes.remove(note);
+      if (_editingNote == note) {
+        _cancelEdit();
       }
     });
   }
 
+  void _setImportant(Note note, bool value) {
+    setState(() {
+      note.important = value;
+    });
+  }
+
+  void _openNote(Note note) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Заметка'),
+          content: SingleChildScrollView(child: Text(note.text)),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Закрыть'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildNote(Note note, int index) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Dismissible(
+        key: ObjectKey(note),
+        background: Container(
+          color: Colors.green,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 16),
+          child: const Icon(Icons.restore, color: Colors.white),
+        ),
+        secondaryBackground: Container(
+          color: Colors.red,
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 16),
+          child: const Icon(Icons.delete, color: Colors.white),
+        ),
+        confirmDismiss: (DismissDirection direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            _setImportant(note, false);
+            return false;
+          }
+          return true;
+        },
+        onDismissed: (DismissDirection direction) => _deleteNote(note),
+        child: Card(
+          margin: EdgeInsets.zero,
+          color: note.important ? Colors.amber.shade100 : null,
+          child: InkWell(
+            onTap: () => _openNote(note),
+            onDoubleTap: () => _setImportant(note, true),
+            onLongPress: () => _startEdit(note),
+            child: ListTile(
+              leading: CircleAvatar(child: Text('${index + 1}')),
+              title: Text(note.text, maxLines: 2, overflow: TextOverflow.ellipsis),
+              trailing: note.important
+                  ? const Icon(Icons.star, color: Colors.amber)
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bool isEditing = _editingIndex != null;
+    final bool isEditing = _editingNote != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -134,34 +206,7 @@ class _NotesPageState extends State<NotesPage> {
                     : ListView.builder(
                         itemCount: _notes.length,
                         itemBuilder: (BuildContext context, int index) {
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: ListTile(
-                              leading: CircleAvatar(
-                                child: Text('${index + 1}'),
-                              ),
-                              title: Text(_notes[index]),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.edit,
-                                      color: Colors.blue,
-                                    ),
-                                    onPressed: () => _startEdit(index),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.delete,
-                                      color: Colors.red,
-                                    ),
-                                    onPressed: () => _deleteNote(index),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
+                          return _buildNote(_notes[index], index);
                         },
                       ),
               ),
